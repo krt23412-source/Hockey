@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Три Кота Хоккей</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body, html { width: 100%; height: 100%; overflow: hidden; background: #FF9800; display: flex; flex-direction: column; font-family: sans-serif; }
+        #ui { height: 60px; background: white; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; border-bottom: 4px solid #E68A00; }
+        #reset-btn { background: #FF5722; color: white; border: none; padding: 8px 15px; border-radius: 12px; font-weight: bold; cursor: pointer; }
+        canvas { display: block; background: #E3F2FD; touch-action: none; flex-grow: 1; }
+        .score { color: #5D4037; font-size: 18px; font-weight: bold; }
+        #goal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: none; justify-content: center; align-items: center; z-index: 10; pointer-events: none; }
+        #goal-text { color: #FFEB3B; font-size: 80px; font-weight: bold; text-shadow: 0 8px 0 #E68A00; animation: goalPop 0.8s ease-out; }
+        @keyframes goalPop { 0% { transform: scale(0); opacity: 0; } 50% { transform: scale(1.2); opacity: 1; } 100% { transform: scale(1); opacity: 0; } }
+        #end-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255, 152, 0, 0.95); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 20; color: white; }
+        #new-game-btn { background: white; color: #FF9800; border: none; padding: 20px 40px; border-radius: 20px; font-size: 24px; font-weight: bold; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div class="score">🐱 КОРЖИК: <span id="s1">0</span></div>
+        <button id="reset-btn" onclick="manualReset()">МЯЧ В ЦЕНТР</button>
+        <div class="score"><span id="s2">0</span> :КОМПОТ 🐱</div>
+    </div>
+    <div id="goal-overlay"><div id="goal-text">ГОЛ!</div></div>
+    <div id="end-screen"><div id="winnerText"></div><button id="new-game-btn" onclick="startNewGame()">СНОВА</button></div>
+    <canvas id="game"></canvas>
+    <script>
+        const canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
+        const s1 = document.getElementById("s1"), s2 = document.getElementById("s2");
+        const HERO_RADIUS = 40, PUCK_RADIUS = 22, AI_SPEED = 2.1;
+        let score1 = 0, score2 = 0, isGameOver = false, isGoalAnimation = false, puck, player, ai;
+
+        function init() {
+            canvas.width = window.innerWidth; canvas.height = window.innerHeight - 60;
+            puck = { x: canvas.width/2, y: canvas.height/2, vx: 8, vy: 8, r: PUCK_RADIUS };
+            player = { x: 100, y: canvas.height/2, r: HERO_RADIUS, color: "#FF5722" };
+            ai = { x: canvas.width-100, y: canvas.height/2, r: HERO_RADIUS, color: "#4CAF50" };
+        }
+        function manualReset() {
+            if(isGameOver) return;
+            puck.x = canvas.width/2; puck.y = canvas.height/2;
+            puck.vx = (Math.random()>0.5?8:-8); puck.vy = (Math.random()*10-5);
+        }
+        function showGoal() {
+            isGoalAnimation = true; document.getElementById("goal-overlay").style.display = "flex";
+            setTimeout(() => { document.getElementById("goal-overlay").style.display = "none"; isGoalAnimation = false; manualReset(); }, 800);
+        }
+        function startNewGame() {
+            score1 = 0; score2 = 0; s1.innerText = "0"; s2.innerText = "0";
+            isGameOver = false; document.getElementById("end-screen").style.display = "none";
+            init();
+        }
+        function update() {
+            if (!isGameOver && !isGoalAnimation) {
+                puck.x += puck.vx; puck.y += puck.vy;
+                if (puck.y - puck.r < 0 || puck.y + puck.r > canvas.height) puck.vy *= -1;
+                if (puck.x < 0) { 
+                    if (puck.y > canvas.height*0.2 && puck.y < canvas.height*0.8) { score2++; s2.innerText = score2; if(score2>=7){isGameOver=true; document.getElementById("end-screen").style.display="flex"; document.getElementById("winnerText").innerText="КОМПОТ ВЫИГРАЛ!";} else showGoal(); }
+                    else { puck.vx *= -1; puck.x = puck.r; }
+                }
+                if (puck.x > canvas.width) {
+                    if (puck.y > canvas.height*0.2 && puck.y < canvas.height*0.8) { score1++; s1.innerText = score1; if(score1>=7){isGameOver=true; document.getElementById("end-screen").style.display="flex"; document.getElementById("winnerText").innerText="ТЫ ПОБЕДИЛ!";} else showGoal(); }
+                    else { puck.vx *= -1; puck.x = canvas.width - puck.r; }
+                }
+                let targetY = canvas.height / 2;
+                if (puck.x > canvas.width * 0.5) targetY = puck.y;
+                if (ai.y < targetY - 10) ai.y += AI_SPEED; else if (ai.y > targetY + 10) ai.y -= AI_SPEED;
+                [player, ai].forEach(h => {
+                    let dx = puck.x - h.x, dy = puck.y - h.y, dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < puck.r + h.r) { let angle = Math.atan2(dy, dx); puck.vx = Math.cos(angle) * 15; puck.vy = Math.sin(angle) * 15; }
+                });
+            }
+            draw(); requestAnimationFrame(update);
+        }
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "rgba(0,0,0,0.1)"; ctx.fillRect(0, canvas.height*0.2, 10, canvas.height*0.6); ctx.fillRect(canvas.width-10, canvas.height*0.2, 10, canvas.height*0.6);
+            [player, ai].forEach(h => {
+                ctx.fillStyle = h.color; ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(h.x-20, h.y-30); ctx.lineTo(h.x-30, h.y-55); ctx.lineTo(h.x-5, h.y-38); ctx.moveTo(h.x+20, h.y-30); ctx.lineTo(h.x+30, h.y-55); ctx.lineTo(h.x+5, h.y-38); ctx.fill();
+            });
+            ctx.fillStyle = "#333"; ctx.beginPath(); ctx.arc(puck.x, puck.y, puck.r, 0, Math.PI*2); ctx.fill();
+        }
+        canvas.addEventListener("touchmove", (e) => {
+            if (isGameOver) return;
+            let t = e.touches[0], r = canvas.getBoundingClientRect();
+            player.x = Math.max(player.r, Math.min(canvas.width/2 - player.r, t.clientX - r.left));
+            player.y = Math.max(player.r, Math.min(canvas.height - player.r, t.clientY - r.top));
+            e.preventDefault();
+        }, { passive: false });
+        init(); update();
+    </script>
+</body>
+</html>
